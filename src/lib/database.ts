@@ -60,6 +60,16 @@ export async function openDatabase(
     readFileSync(path.join(process.cwd(), "db/001_initial.sql"), "utf8"),
   );
   const db = queries(client);
+  // Databases created before manual task ordering lack tasks.position.
+  const columns = (await db.all("PRAGMA table_info(tasks)")) as {
+    name: string;
+  }[];
+  if (!columns.some((c) => c.name === "position")) {
+    await db.run(
+      "ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0",
+    );
+    await db.run("UPDATE tasks SET position=rowid");
+  }
   await db.run(
     "INSERT OR IGNORE INTO users(id,name) VALUES (?,?)",
     LOCAL_USER,
@@ -109,7 +119,7 @@ export async function readWorkspace(
       userId,
     ),
     tasks: await db.all(
-      `SELECT * FROM tasks WHERE projectId IN (${USER_PROJECTS}) ORDER BY rowid`,
+      `SELECT * FROM tasks WHERE projectId IN (${USER_PROJECTS}) ORDER BY position, rowid`,
       userId,
     ),
     outputs: await byTask("task_outputs", " ORDER BY createdAt DESC"),
@@ -293,7 +303,7 @@ async function apply(db: Db, action: Action, userId: string) {
     )
       throw new Error("Complete the prerequisite tasks first.");
     await db.run(
-      "INSERT INTO tasks(id,projectId,milestoneId,title,description,priority,status,effort,dueDate,definition,expectedOutput,mandatory) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET projectId=excluded.projectId,milestoneId=excluded.milestoneId,title=excluded.title,description=excluded.description,priority=excluded.priority,status=excluded.status,effort=excluded.effort,dueDate=excluded.dueDate,definition=excluded.definition,expectedOutput=excluded.expectedOutput,mandatory=excluded.mandatory",
+      "INSERT INTO tasks(id,projectId,milestoneId,title,description,priority,status,effort,dueDate,definition,expectedOutput,mandatory,position) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM tasks)) ON CONFLICT(id) DO UPDATE SET projectId=excluded.projectId,milestoneId=excluded.milestoneId,title=excluded.title,description=excluded.description,priority=excluded.priority,status=excluded.status,effort=excluded.effort,dueDate=excluded.dueDate,definition=excluded.definition,expectedOutput=excluded.expectedOutput,mandatory=excluded.mandatory",
       id,
       d.projectId,
       d.milestoneId,
@@ -380,6 +390,57 @@ async function apply(db: Db, action: Action, userId: string) {
     await db.run("DELETE FROM task_notepads WHERE taskId=?", data.id);
     await db.run("DELETE FROM task_subtasks WHERE taskId=?", data.id);
     await db.run("DELETE FROM tasks WHERE id=?", data.id);
+  }
+  if (type === "deleteProject") {
+    await projectFor(db, data.id, userId);
+    // Explicit child deletes: remote libsql may not enforce cascades.
+    const PROJECT_TASKS = "SELECT id FROM tasks WHERE projectId=?";
+    for (const table of [
+      "task_history",
+      "task_notepads",
+      "task_subtasks",
+      "task_outputs",
+      "daily_plan_items",
+    ])
+      await db.run(
+        `DELETE FROM ${table} WHERE taskId IN (${PROJECT_TASKS})`,
+        data.id,
+      );
+    await db.run(
+      `DELETE FROM task_dependencies WHERE taskId IN (${PROJECT_TASKS}) OR dependsOnId IN (${PROJECT_TASKS})`,
+      data.id,
+      data.id,
+    );
+    await db.run("DELETE FROM tasks WHERE projectId=?", data.id);
+    await db.run("DELETE FROM milestones WHERE projectId=?", data.id);
+    await db.run("DELETE FROM projects WHERE id=?", data.id);
+  }
+  if (type === "taskPriority") {
+    await taskFor(db, data.id, userId);
+    await db.run(
+      "UPDATE tasks SET priority=? WHERE id=?",
+      data.priority,
+      data.id,
+    );
+  }
+  if (type === "reorderTasks") {
+    const ids = [...new Set(data.ids)];
+    for (const id of ids) await taskFor(db, id, userId);
+    // Renumber the user's tasks 1..N, then give the reordered tasks the
+    // slots they already occupy so tasks outside the list keep their place.
+    const all = (await db.all(
+      `SELECT id FROM tasks WHERE projectId IN (${USER_PROJECTS}) ORDER BY position, rowid`,
+      userId,
+    )) as { id: string }[];
+    const moving = new Set(ids);
+    const slots: number[] = [];
+    for (const [i, row] of all.entries()) {
+      if (moving.has(row.id)) slots.push(i + 1);
+      else
+        await db.run("UPDATE tasks SET position=? WHERE id=?", i + 1, row.id);
+    }
+    for (const [i, id] of ids.entries())
+      await db.run("UPDATE tasks SET position=? WHERE id=?", slots[i], id);
   }
   if (type === "plan") {
     const d = data;

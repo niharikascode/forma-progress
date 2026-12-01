@@ -105,6 +105,15 @@ export const actionSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({ type: z.literal("deleteTask"), data: z.object({ id }) }),
+  z.object({ type: z.literal("deleteProject"), data: z.object({ id }) }),
+  z.object({
+    type: z.literal("taskPriority"),
+    data: z.object({ id, priority: z.enum(["High", "Medium", "Low"]) }),
+  }),
+  z.object({
+    type: z.literal("reorderTasks"),
+    data: z.object({ ids: z.array(id).min(1).max(5000) }),
+  }),
   z.object({
     type: z.literal("plan"),
     data: z.object({

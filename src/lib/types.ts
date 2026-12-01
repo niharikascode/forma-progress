@@ -29,6 +29,7 @@ export type Task = {
   completionNotes: string;
   artifact: string;
   completedAt: string | null;
+  position: number;
 };
 export type Output = {
   id: string;
