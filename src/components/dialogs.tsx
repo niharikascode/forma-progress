@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import NotepadDialog from "./notepad-dialog";
 import Subtasks from "./subtasks";
 import {
@@ -30,7 +31,8 @@ export type ModalState =
   | { kind: "milestone"; projectId: string }
   | { kind: "reschedule"; task: Task }
   | { kind: "search" }
-  | { kind: "reset"; seed: boolean };
+  | { kind: "reset"; seed: boolean }
+  | { kind: "deleteProject"; project: Project };
 type Props = {
   modal: ModalState;
   data: Workspace;
@@ -91,12 +93,15 @@ export default function WorkspaceDialog(props: Props) {
       return <SearchDialog {...props} />;
     case "reset":
       return <ResetDialog {...props} seed={modal.seed} />;
+    case "deleteProject":
+      return <DeleteProjectDialog {...props} project={modal.project} />;
   }
 }
 function ProjectDialog({
   project,
   onClose,
   save,
+  open,
 }: Props & { project?: Project }) {
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -168,6 +173,17 @@ function ProjectDialog({
           </Field>
         </div>
         <div className="modal-footer">
+          {project && (
+            <button
+              type="button"
+              className="button danger"
+              onClick={() => open({ kind: "deleteProject", project })}
+            >
+              <Trash2 size={15} />
+              Delete project
+            </button>
+          )}
+          <div className="spacer" />
           <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
@@ -938,6 +954,61 @@ function ResetDialog({ seed, onClose, save }: Props & { seed: boolean }) {
           }}
         >
           Confirm and {seed ? "restore" : "clear"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+function DeleteProjectDialog({
+  project,
+  data,
+  onClose,
+  save,
+}: Props & { project: Project }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [busy, setBusy] = useState(false);
+  const tasks = data.tasks.filter((t) => t.projectId === project.id);
+  const outputs = data.outputs.filter((o) =>
+    tasks.some((t) => t.id === o.taskId),
+  ).length;
+  return (
+    <Modal
+      title={`Delete “${project.name}”?`}
+      description="This permanently removes the project and everything in it."
+      onClose={onClose}
+    >
+      <p className="form-note">
+        {tasks.length} {tasks.length === 1 ? "task" : "tasks"}, its milestones,
+        subtasks, notepads
+        {outputs
+          ? ` and ${outputs} recorded ${outputs === 1 ? "output" : "outputs"}`
+          : ""}{" "}
+        will be deleted and removed from your daily plans. This action cannot be
+        undone.
+      </p>
+      <div className="modal-footer">
+        <button className="button" onClick={onClose}>
+          Keep project
+        </button>
+        <button
+          className="button danger"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            const ok = await save(
+              { type: "deleteProject", data: { id: project.id } },
+              "Project deleted",
+            );
+            setBusy(false);
+            if (!ok) return;
+            onClose();
+            if (pathname.startsWith(`/app/projects/${project.id}`))
+              router.replace("/app/projects");
+          }}
+        >
+          <Trash2 size={15} />
+          {busy ? "Deleting…" : "Delete project"}
         </button>
       </div>
     </Modal>

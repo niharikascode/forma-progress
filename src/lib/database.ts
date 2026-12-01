@@ -56,10 +56,35 @@ export async function openDatabase(
     url: url.replace(/^libsql:\/\//, "https://"),
     authToken: process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN,
   });
-  await client.executeMultiple(
-    readFileSync(path.join(process.cwd(), "db/001_initial.sql"), "utf8"),
-  );
+  for (const file of ["001_initial.sql", "002_agents.sql"])
+    await client.executeMultiple(
+      readFileSync(path.join(process.cwd(), "db", file), "utf8"),
+    );
   const db = queries(client);
+  const columnsOf = async (table: string) =>
+    ((await db.all(`PRAGMA table_info(${table})`)) as { name: string }[]).map(
+      (c) => c.name,
+    );
+  // Databases created before manual task ordering lack tasks.position.
+  const taskColumns = await columnsOf("tasks");
+  if (!taskColumns.includes("position")) {
+    await db.run(
+      "ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0",
+    );
+    await db.run("UPDATE tasks SET position=rowid");
+  }
+  // extKey links a record to an outside source (e.g. an agent's knowledge graph)
+  // so repeated syncs update it instead of creating duplicates.
+  if (!taskColumns.includes("extKey"))
+    await db.run("ALTER TABLE tasks ADD COLUMN extKey TEXT");
+  if (!(await columnsOf("projects")).includes("extKey"))
+    await db.run("ALTER TABLE projects ADD COLUMN extKey TEXT");
+  await db.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS projects_user_extkey ON projects(userId, extKey) WHERE extKey IS NOT NULL",
+  );
+  await db.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_extkey ON tasks(projectId, extKey) WHERE extKey IS NOT NULL",
+  );
   await db.run(
     "INSERT OR IGNORE INTO users(id,name) VALUES (?,?)",
     LOCAL_USER,
@@ -109,7 +134,7 @@ export async function readWorkspace(
       userId,
     ),
     tasks: await db.all(
-      `SELECT * FROM tasks WHERE projectId IN (${USER_PROJECTS}) ORDER BY rowid`,
+      `SELECT * FROM tasks WHERE projectId IN (${USER_PROJECTS}) ORDER BY position, rowid`,
       userId,
     ),
     outputs: await byTask("task_outputs", " ORDER BY createdAt DESC"),
@@ -157,30 +182,37 @@ export async function execute(
     const tx = queries(transaction);
     const before = await readWorkspace(tx, userId);
     await apply(tx, action, userId);
-    const after = await readWorkspace(tx, userId);
-    for (const task of after.tasks) {
-      const previous = before.tasks.find((t) => t.id === task.id);
-      const subtasks = after.subtasks.filter((s) => s.taskId === task.id);
-      if (
-        previous?.status !== task.status ||
-        JSON.stringify(before.subtasks.filter((s) => s.taskId === task.id)) !==
-          JSON.stringify(subtasks) ||
-        !after.taskHistory.some((h) => h.taskId === task.id)
-      ) {
-        await tx.run(
-          "INSERT INTO task_history(taskId,recordedAt,status,subtasks) VALUES (?,?,?,?)",
-          task.id,
-          new Date().toISOString(),
-          task.status,
-          JSON.stringify(subtasks),
-        );
-      }
-    }
+    await recordHistory(tx, before, await readWorkspace(tx, userId));
     const workspace = await readWorkspace(tx, userId);
     await transaction.commit();
     return workspace;
   } finally {
     transaction.close();
+  }
+}
+/** Adds a task_history row for every task whose status or checklist changed. */
+export async function recordHistory(
+  tx: Db,
+  before: Workspace,
+  after: Workspace,
+) {
+  for (const task of after.tasks) {
+    const previous = before.tasks.find((t) => t.id === task.id);
+    const subtasks = after.subtasks.filter((s) => s.taskId === task.id);
+    if (
+      previous?.status !== task.status ||
+      JSON.stringify(before.subtasks.filter((s) => s.taskId === task.id)) !==
+        JSON.stringify(subtasks) ||
+      !after.taskHistory.some((h) => h.taskId === task.id)
+    ) {
+      await tx.run(
+        "INSERT INTO task_history(taskId,recordedAt,status,subtasks) VALUES (?,?,?,?)",
+        task.id,
+        new Date().toISOString(),
+        task.status,
+        JSON.stringify(subtasks),
+      );
+    }
   }
 }
 async function apply(db: Db, action: Action, userId: string) {
@@ -293,7 +325,7 @@ async function apply(db: Db, action: Action, userId: string) {
     )
       throw new Error("Complete the prerequisite tasks first.");
     await db.run(
-      "INSERT INTO tasks(id,projectId,milestoneId,title,description,priority,status,effort,dueDate,definition,expectedOutput,mandatory) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET projectId=excluded.projectId,milestoneId=excluded.milestoneId,title=excluded.title,description=excluded.description,priority=excluded.priority,status=excluded.status,effort=excluded.effort,dueDate=excluded.dueDate,definition=excluded.definition,expectedOutput=excluded.expectedOutput,mandatory=excluded.mandatory",
+      "INSERT INTO tasks(id,projectId,milestoneId,title,description,priority,status,effort,dueDate,definition,expectedOutput,mandatory,position) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM tasks)) ON CONFLICT(id) DO UPDATE SET projectId=excluded.projectId,milestoneId=excluded.milestoneId,title=excluded.title,description=excluded.description,priority=excluded.priority,status=excluded.status,effort=excluded.effort,dueDate=excluded.dueDate,definition=excluded.definition,expectedOutput=excluded.expectedOutput,mandatory=excluded.mandatory",
       id,
       d.projectId,
       d.milestoneId,
@@ -380,6 +412,57 @@ async function apply(db: Db, action: Action, userId: string) {
     await db.run("DELETE FROM task_notepads WHERE taskId=?", data.id);
     await db.run("DELETE FROM task_subtasks WHERE taskId=?", data.id);
     await db.run("DELETE FROM tasks WHERE id=?", data.id);
+  }
+  if (type === "deleteProject") {
+    await projectFor(db, data.id, userId);
+    // Explicit child deletes: remote libsql may not enforce cascades.
+    const PROJECT_TASKS = "SELECT id FROM tasks WHERE projectId=?";
+    for (const table of [
+      "task_history",
+      "task_notepads",
+      "task_subtasks",
+      "task_outputs",
+      "daily_plan_items",
+    ])
+      await db.run(
+        `DELETE FROM ${table} WHERE taskId IN (${PROJECT_TASKS})`,
+        data.id,
+      );
+    await db.run(
+      `DELETE FROM task_dependencies WHERE taskId IN (${PROJECT_TASKS}) OR dependsOnId IN (${PROJECT_TASKS})`,
+      data.id,
+      data.id,
+    );
+    await db.run("DELETE FROM tasks WHERE projectId=?", data.id);
+    await db.run("DELETE FROM milestones WHERE projectId=?", data.id);
+    await db.run("DELETE FROM projects WHERE id=?", data.id);
+  }
+  if (type === "taskPriority") {
+    await taskFor(db, data.id, userId);
+    await db.run(
+      "UPDATE tasks SET priority=? WHERE id=?",
+      data.priority,
+      data.id,
+    );
+  }
+  if (type === "reorderTasks") {
+    const ids = [...new Set(data.ids)];
+    for (const id of ids) await taskFor(db, id, userId);
+    // Renumber the user's tasks 1..N, then give the reordered tasks the
+    // slots they already occupy so tasks outside the list keep their place.
+    const all = (await db.all(
+      `SELECT id FROM tasks WHERE projectId IN (${USER_PROJECTS}) ORDER BY position, rowid`,
+      userId,
+    )) as { id: string }[];
+    const moving = new Set(ids);
+    const slots: number[] = [];
+    for (const [i, row] of all.entries()) {
+      if (moving.has(row.id)) slots.push(i + 1);
+      else
+        await db.run("UPDATE tasks SET position=? WHERE id=?", i + 1, row.id);
+    }
+    for (const [i, id] of ids.entries())
+      await db.run("UPDATE tasks SET position=? WHERE id=?", slots[i], id);
   }
   if (type === "plan") {
     const d = data;

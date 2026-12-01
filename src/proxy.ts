@@ -10,7 +10,8 @@ export function proxy(request: NextRequest) {
   if (LEGACY_SECTIONS.test(pathname))
     return NextResponse.redirect(new URL(`/app${pathname}`, request.url));
   const signedIn = !!request.cookies.get(SESSION_COOKIE)?.value;
-  if (!signedIn && pathname.startsWith("/api/workspace"))
+  // /api/agent is not gated here: agents send a bearer token, not a cookie.
+  if (!signedIn && /^\/api\/(workspace|tokens|command-center)/.test(pathname))
     return NextResponse.json({ error: "Please log in." }, { status: 401 });
   if (!signedIn && (pathname === "/app" || pathname.startsWith("/app/")))
     return NextResponse.redirect(new URL("/login", request.url));

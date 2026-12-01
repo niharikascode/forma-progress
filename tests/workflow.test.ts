@@ -634,4 +634,73 @@ describe("Per-account workspaces", () => {
       bob.tasks.length,
     );
   });
+  it("reorders a subset of tasks without moving the others", async () => {
+    await seed(db);
+    const before = (await readWorkspace(db)).tasks.map((t) => t.id);
+    const p1 = (await readWorkspace(db)).tasks
+      .filter((t) => t.projectId === "p1")
+      .map((t) => t.id);
+    const reversed = [...p1].reverse();
+    const after = (
+      await execute(db, { type: "reorderTasks", data: { ids: reversed } })
+    ).tasks.map((t) => t.id);
+    expect(after.filter((id) => p1.includes(id))).toEqual(reversed);
+    const slots = (ids: string[]) =>
+      ids.map((id, i) => (p1.includes(id) ? "*" : `${id}@${i}`));
+    expect(slots(after)).toEqual(slots(before));
+    await task({ projectId: "p2", milestoneId: null, title: "Newest" });
+    expect((await readWorkspace(db)).tasks.at(-1)!.title).toBe("Newest");
+  });
+  it("changes task priority, including completed tasks", async () => {
+    await seed(db);
+    const ws = await execute(db, {
+      type: "taskPriority",
+      data: { id: "t5", priority: "Low" },
+    });
+    expect(ws.tasks.find((t) => t.id === "t5")!.priority).toBe("Low");
+    await expect(
+      execute(db, {
+        type: "taskPriority",
+        data: { id: "t5", priority: "Top" },
+      }),
+    ).rejects.toThrow();
+  });
+  it("deletes a project with all of its work and leaves others intact", async () => {
+    await seed(db);
+    await execute(db, {
+      type: "addSubtask",
+      data: { taskId: "t1", title: "x" },
+    });
+    const ws = await execute(db, { type: "deleteProject", data: { id: "p1" } });
+    expect(ws.projects.map((p) => p.id)).not.toContain("p1");
+    expect(ws.tasks.some((t) => t.projectId === "p1")).toBe(false);
+    expect(ws.milestones.some((m) => m.projectId === "p1")).toBe(false);
+    expect(ws.subtasks.some((s) => s.taskId === "t1")).toBe(false);
+    expect(ws.planItems.some((i) => ["t1", "t5"].includes(i.taskId))).toBe(
+      false,
+    );
+    expect(ws.projects).toHaveLength(3);
+    expect(ws.tasks.filter((t) => t.projectId === "p2")).toHaveLength(2);
+    for (const table of ["task_outputs", "task_history", "task_dependencies"])
+      expect(
+        await db.get(
+          `SELECT COUNT(*) AS n FROM ${table} WHERE taskId IN ('t1','t5','t6','t7')`,
+        ),
+      ).toEqual({ n: 0 });
+    await expect(
+      execute(db, { type: "deleteProject", data: { id: "p1" } }),
+    ).rejects.toThrow("Project not found.");
+  });
+  it("adds the task position column to older databases", async () => {
+    const file = path.join(scratch, "old.sqlite");
+    const old = await openDatabase(`file:${file}`);
+    await seed(old);
+    await old.run("ALTER TABLE tasks DROP COLUMN position");
+    old.close();
+    const upgraded = await openDatabase(`file:${file}`);
+    const tasks = (await readWorkspace(upgraded)).tasks;
+    expect(tasks).toHaveLength(10);
+    expect(tasks.every((t) => t.position > 0)).toBe(true);
+    upgraded.close();
+  });
 });

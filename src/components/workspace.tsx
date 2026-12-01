@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -17,23 +17,29 @@ import {
   Ellipsis,
   Flag,
   Folder,
+  GripVertical,
   FolderOpen,
   ListTodo,
   Menu,
   NotebookPen,
+  Pencil,
   Plus,
+  Radar,
   Search,
   Settings2,
   LogOut,
   Sparkles,
   Sun,
   Target,
+  Trash2,
   TrendingUp,
   X,
 } from "lucide-react";
-import { Badge, Bar } from "./ui";
+import { Badge, Bar, Status } from "./ui";
 import WorkspaceDialog, { type ModalState } from "./dialogs";
 import { ChecklistProgress } from "./subtasks";
+import CommandCenter from "./command-center";
+import AgentAccess from "./agent-access";
 import {
   dateKey,
   progress,
@@ -46,6 +52,7 @@ import type { Action } from "@/lib/validation";
 import { logout } from "@/app/(auth)/actions";
 const nav = [
   { href: "/app", label: "Today", icon: Sun },
+  { href: "/app/command", label: "Command center", icon: Radar },
   { href: "/app/projects", label: "Projects", icon: FolderOpen },
   { href: "/app/tasks", label: "All tasks", icon: ListTodo },
   { href: "/app/progress", label: "Progress", icon: ChartNoAxesCombined },
@@ -130,7 +137,7 @@ export default function WorkspaceApp({
       : section === "settings"
         ? "Settings"
         : "Projects");
-  const common = { data, open: setModal, start };
+  const common = { data, open: setModal, start, save };
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "sidebar-open" : ""}`}>
@@ -282,7 +289,9 @@ export default function WorkspaceApp({
         </header>
         <main>
           {section === "today" ? (
-            <Today {...common} save={save} />
+            <Today {...common} />
+          ) : section === "command" ? (
+            <CommandCenter data={data} open={setModal} />
           ) : section === "projects" ? (
             <Projects {...common} projectId={projectId} />
           ) : section === "tasks" ? (
@@ -351,6 +360,7 @@ type PageProps = {
   data: Workspace;
   open: (m: ModalState) => void;
   start: (t: Task) => void;
+  save: (action: Action, message?: string) => Promise<boolean>;
 };
 function PageHeading({
   eyebrow,
@@ -374,14 +384,7 @@ function PageHeading({
     </div>
   );
 }
-function Today({
-  data,
-  open,
-  start,
-  save,
-}: PageProps & {
-  save: (action: Action, message?: string) => Promise<boolean>;
-}) {
+function Today({ data, open, start, save }: PageProps) {
   const today = dateKey();
   const [selectedDate, setSelectedDate] = useState(today);
   const [adding, setAdding] = useState<string | null>(null);
@@ -785,6 +788,7 @@ function Projects({
   data,
   open,
   start,
+  save,
   projectId,
 }: PageProps & { projectId?: string }) {
   const project = data.projects.find((p) => p.id === projectId);
@@ -812,6 +816,13 @@ function Projects({
           title={project.name}
           description={project.description}
         >
+          <button
+            className="button danger"
+            onClick={() => open({ kind: "deleteProject", project })}
+          >
+            <Trash2 size={15} />
+            Delete
+          </button>
           <button
             className="button"
             onClick={() => open({ kind: "project", project })}
@@ -879,7 +890,13 @@ function Projects({
           <h3>Actionable tasks</h3>
           <span>{tasks.length} tasks</span>
         </div>
-        <TaskTable tasks={tasks} data={data} open={open} start={start} />
+        <TaskTable
+          tasks={tasks}
+          data={data}
+          open={open}
+          start={start}
+          save={save}
+        />
       </>
     );
   }
@@ -898,131 +915,303 @@ function Projects({
           New project
         </button>
       </PageHeading>
-      <div className="project-grid">
-        {data.projects.map((p) => (
-          <div className="full-project-card card" key={p.id}>
-            <MiniProject project={p} data={data} />
-            <p>{p.description}</p>
-            <div className="full-project-next">
-              <span>NEXT STEP</span>
-              <button
-                onClick={() => {
-                  const t = data.tasks.find(
-                    (t) => t.projectId === p.id && t.status !== "Done",
-                  );
-                  if (t) open({ kind: "execute", task: t });
-                  else open({ kind: "task", projectId: p.id });
-                }}
+      <div className="project-list card">
+        {data.projects.map((p) => {
+          const ts = data.tasks.filter((t) => t.projectId === p.id);
+          const s = progress(ts);
+          const next = ts.find((t) => t.status !== "Done");
+          return (
+            <div className="project-line" key={p.id}>
+              <i className={`project-dot dot-${p.color}`} />
+              <Link
+                href={`/app/projects/${p.id}`}
+                className="project-line-name"
+                title={p.description || p.name}
               >
-                {data.tasks.find(
-                  (t) => t.projectId === p.id && t.status !== "Done",
-                )?.title || "Define the next meaningful output"}
-                <ArrowRight size={15} />
-              </button>
-            </div>
-            <div className="full-project-footer">
+                <strong>{p.name}</strong>
+                {p.description && <small>{p.description}</small>}
+              </Link>
+              <Badge color={p.color}>{p.category}</Badge>
               <button
-                className="text-button"
-                onClick={() => open({ kind: "project", project: p })}
+                className="project-line-next"
+                title={next ? `Next step: ${next.title}` : "Add a task"}
+                onClick={() =>
+                  next
+                    ? open({ kind: "execute", task: next })
+                    : open({ kind: "task", projectId: p.id })
+                }
               >
-                Edit project
+                <ArrowRight size={12} />
+                <span>{next?.title || "Define the next output"}</span>
               </button>
+              <span
+                className="project-line-progress"
+                title={`${s.done} of ${s.total} tasks done`}
+              >
+                <Bar value={s.percent} color={p.color} />
+              </span>
+              <span className="project-line-count">
+                {s.done}/{s.total} tasks
+              </span>
+              <div className="task-line-actions">
+                <button
+                  className="icon-button"
+                  title="Edit project"
+                  aria-label={`Edit ${p.name}`}
+                  onClick={() => open({ kind: "project", project: p })}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  className="icon-button danger-icon"
+                  title="Delete project"
+                  aria-label={`Delete ${p.name}`}
+                  onClick={() => open({ kind: "deleteProject", project: p })}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
         <button
-          className="new-project-card"
+          className="project-line project-line-new"
           onClick={() => open({ kind: "project" })}
         >
-          <span>
-            <Plus size={22} />
-          </span>
-          <strong>Make room for a new goal</strong>
-          <p>Create a project and take the first step.</p>
+          <Plus size={14} />
+          Add another project
         </button>
       </div>
     </>
   );
 }
+const PRIORITIES = ["High", "Medium", "Low"] as const;
+type Priority = (typeof PRIORITIES)[number];
+const priorityRank = (p: string) =>
+  Math.max(0, PRIORITIES.indexOf(p as Priority));
 function TaskTable({
   tasks,
   data,
   open,
   start,
+  save,
 }: PageProps & { tasks: Task[] }) {
+  const [sort, setSort] = useState<"custom" | "priority">("custom");
+  // Optimistic state while a reorder or priority change is saving.
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [priorities, setPriorities] = useState<Record<string, Priority>>({});
+  const [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const priorityOf = (t: Task) => priorities[t.id] || t.priority;
+  let shown = order
+    ? [...tasks].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+    : tasks;
+  if (sort === "priority")
+    shown = [...shown].sort(
+      (a, b) => priorityRank(priorityOf(a)) - priorityRank(priorityOf(b)),
+    );
+  const canDrag = sort === "custom" && shown.length > 1;
+  async function commitOrder(ids: string[]) {
+    if (ids.join() === shown.map((t) => t.id).join()) return;
+    setOrder(ids);
+    await save({ type: "reorderTasks", data: { ids } }, "Task order saved");
+    setOrder(null);
+  }
+  function move(id: string, to: number) {
+    const ids = shown.map((t) => t.id).filter((x) => x !== id);
+    ids.splice(Math.max(0, Math.min(to, ids.length)), 0, id);
+    return commitOrder(ids);
+  }
+  function dropIndex(clientY: number, id: string) {
+    const rows = [
+      ...(listRef.current?.querySelectorAll<HTMLElement>("[data-task-row]") ??
+        []),
+    ].filter((row) => row.dataset.taskRow !== id);
+    return rows.filter((row) => {
+      const r = row.getBoundingClientRect();
+      return r.top + r.height / 2 < clientY;
+    }).length;
+  }
+  async function cyclePriority(t: Task) {
+    const next = PRIORITIES[(priorityRank(priorityOf(t)) + 1) % 3];
+    setPriorities((p) => ({ ...p, [t.id]: next }));
+    await save(
+      { type: "taskPriority", data: { id: t.id, priority: next } },
+      `Priority set to ${next}`,
+    );
+    setPriorities((p) => {
+      const rest = { ...p };
+      delete rest[t.id];
+      return rest;
+    });
+  }
+  const others = shown.filter((t) => t.id !== drag?.id);
   return (
-    <div className="tasks-table card">
-      <div className="table-header">
-        <span>TASK & EXPECTED OUTPUT</span>
-        <span />
-      </div>
-      {tasks.map((t) => (
-        <div className="table-row" key={t.id}>
+    <div className="task-list card" ref={listRef}>
+      <div className="task-list-header">
+        <span>
+          {canDrag
+            ? "Drag ⠿ to rearrange · click a priority to change it"
+            : sort === "priority"
+              ? "Sorted by priority · click a priority to change it"
+              : "Tasks"}
+        </span>
+        <div className="segmented compact" role="group" aria-label="Sort tasks">
           <button
-            className="table-task"
-            onClick={() => open({ kind: "execute", task: t })}
+            className={sort === "custom" ? "selected" : ""}
+            aria-pressed={sort === "custom"}
+            onClick={() => setSort("custom")}
           >
-            <span
-              className={`task-checkbox ${t.status === "Done" ? "checked" : ""}`}
-            >
-              {t.status === "Done" && <Check size={12} />}
-            </span>
-            <div>
-              <strong>{t.title}</strong>
-              <ChecklistProgress
-                subtasks={data.subtasks}
-                taskIds={[t.id]}
-                label={`${t.title} subtask progress`}
-              />
-              <small>
-                <i
-                  className={`project-dot dot-${data.projects.find((p) => p.id === t.projectId)?.color}`}
-                />
-                {data.projects.find((p) => p.id === t.projectId)?.name} ·{" "}
-                {t.expectedOutput || "Define an expected output"}
-              </small>
-            </div>
+            My order
           </button>
-          <div className="table-actions">
-            <button
-              className="icon-button task-notepad-button"
-              title="Task notepad"
-              aria-label={`Notepad for ${t.title}`}
-              onClick={() => open({ kind: "notepad", task: t })}
-            >
-              <NotebookPen size={17} />
-            </button>
-            {t.status !== "Done" && (
-              <>
-                <button
-                  className="icon-button task-edit-button"
-                  title="Edit task"
-                  aria-label={`Edit ${t.title}`}
-                  onClick={() => open({ kind: "task", task: t })}
-                >
-                  <Ellipsis size={17} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Reschedule"
-                  aria-label={`Reschedule ${t.title}`}
-                  onClick={() => open({ kind: "reschedule", task: t })}
-                >
-                  <CalendarDays size={15} />
-                </button>
-              </>
+          <button
+            className={sort === "priority" ? "selected" : ""}
+            aria-pressed={sort === "priority"}
+            onClick={() => setSort("priority")}
+          >
+            Priority
+          </button>
+        </div>
+      </div>
+      {shown.map((t, index) => {
+        const project = data.projects.find((p) => p.id === t.projectId);
+        const sub = subtaskProgress(data.subtasks, [t.id]);
+        const priority = priorityOf(t);
+        const dropBefore =
+          drag && drag.id !== t.id && others[drag.over]?.id === t.id;
+        const dropAfter =
+          drag &&
+          drag.id !== t.id &&
+          drag.over === others.length &&
+          others.at(-1)?.id === t.id;
+        return (
+          <div
+            className={`task-line ${t.status === "Done" ? "is-done" : ""} ${drag?.id === t.id ? "dragging" : ""} ${dropBefore ? "drop-before" : ""} ${dropAfter ? "drop-after" : ""}`}
+            key={t.id}
+            data-task-row={t.id}
+          >
+            {canDrag ? (
+              <button
+                className="drag-handle"
+                aria-label={`Reorder ${t.title}. Use arrow keys to move.`}
+                title="Drag to reorder (or use ↑ ↓)"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setDrag({ id: t.id, over: index });
+                }}
+                onPointerMove={(e) => {
+                  if (drag?.id === t.id)
+                    setDrag({ id: t.id, over: dropIndex(e.clientY, t.id) });
+                }}
+                onPointerUp={() => {
+                  if (drag?.id === t.id) move(t.id, drag.over);
+                  setDrag(null);
+                }}
+                onPointerCancel={() => setDrag(null)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowUp" && index > 0) {
+                    e.preventDefault();
+                    move(t.id, index - 1);
+                  }
+                  if (e.key === "ArrowDown" && index < shown.length - 1) {
+                    e.preventDefault();
+                    move(t.id, index + 1);
+                  }
+                }}
+              >
+                <GripVertical size={14} />
+              </button>
+            ) : (
+              <span className="drag-handle placeholder" />
             )}
             <button
-              className="icon-button"
-              title={t.status === "Done" ? "View output" : "Start task"}
-              aria-label={`Open ${t.title}`}
-              onClick={() => start(t)}
+              className={`priority-chip priority-${priority.toLowerCase()}`}
+              title={`Priority: ${priority}. Click to change.`}
+              aria-label={`Priority ${priority} for ${t.title}. Change priority`}
+              onClick={() => cyclePriority(t)}
             >
-              <ArrowUpRight size={17} />
+              {priority === "Medium" ? "Med" : priority}
             </button>
+            <button
+              className="task-line-title"
+              onClick={() => open({ kind: "execute", task: t })}
+              title={t.expectedOutput || t.title}
+            >
+              <span
+                className={`task-checkbox ${t.status === "Done" ? "checked" : ""}`}
+              >
+                {t.status === "Done" && <Check size={11} />}
+              </span>
+              <strong>{t.title}</strong>
+            </button>
+            <span className="task-line-project" title={project?.name}>
+              <i className={`project-dot dot-${project?.color}`} />
+              {project?.name}
+            </span>
+            <span
+              className="task-line-subtasks"
+              role="progressbar"
+              aria-label={`${t.title} subtask progress`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={sub.percent}
+              aria-valuetext={`${sub.done} of ${sub.total} subtasks done`}
+              title={`${sub.done} of ${sub.total} subtasks done`}
+            >
+              {sub.total ? (
+                <>
+                  <span className="mini-track">
+                    <span style={{ width: `${sub.percent}%` }} />
+                  </span>
+                  {sub.done}/{sub.total}
+                </>
+              ) : (
+                "—"
+              )}
+            </span>
+            <Status status={t.status} />
+            <div className="task-line-actions">
+              <button
+                className="icon-button task-notepad-button"
+                title="Task notepad"
+                aria-label={`Notepad for ${t.title}`}
+                onClick={() => open({ kind: "notepad", task: t })}
+              >
+                <NotebookPen size={15} />
+              </button>
+              {t.status !== "Done" && (
+                <>
+                  <button
+                    className="icon-button task-edit-button"
+                    title="Edit task"
+                    aria-label={`Edit ${t.title}`}
+                    onClick={() => open({ kind: "task", task: t })}
+                  >
+                    <Ellipsis size={15} />
+                  </button>
+                  <button
+                    className="icon-button task-reschedule-button"
+                    title="Reschedule"
+                    aria-label={`Reschedule ${t.title}`}
+                    onClick={() => open({ kind: "reschedule", task: t })}
+                  >
+                    <CalendarDays size={14} />
+                  </button>
+                </>
+              )}
+              <button
+                className="icon-button"
+                title={t.status === "Done" ? "View output" : "Start task"}
+                aria-label={`Open ${t.title}`}
+                onClick={() => start(t)}
+              >
+                <ArrowUpRight size={15} />
+              </button>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
       {!tasks.length && (
         <div className="empty-state">
           <ListTodo size={28} />
@@ -1037,7 +1226,7 @@ function TaskTable({
     </div>
   );
 }
-function Tasks({ data, open, start }: PageProps) {
+function Tasks({ data, open, start, save }: PageProps) {
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("all");
   const tasks = data.tasks.filter(
@@ -1089,7 +1278,13 @@ function Tasks({ data, open, start }: PageProps) {
           ))}
         </select>
       </div>
-      <TaskTable tasks={tasks} data={data} open={open} start={start} />
+      <TaskTable
+        tasks={tasks}
+        data={data}
+        open={open}
+        start={start}
+        save={save}
+      />
     </>
   );
 }
@@ -1449,6 +1644,7 @@ function Settings({
           <Target size={20} />
         </div>
       </section>
+      <AgentAccess />
       <section className="card settings-section">
         <h3>Make it yours</h3>
         <div className="setting-row">
