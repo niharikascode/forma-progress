@@ -31,6 +31,7 @@ import {
   Sparkles,
   Sun,
   Target,
+  Terminal,
   Trash2,
   TrendingUp,
   X,
@@ -40,6 +41,8 @@ import WorkspaceDialog, { type ModalState } from "./dialogs";
 import { ChecklistProgress } from "./subtasks";
 import CommandCenter from "./command-center";
 import AgentAccess from "./agent-access";
+import CommandBox from "./command-box";
+import ThemeToggle from "./theme-toggle";
 import {
   dateKey,
   progress,
@@ -53,6 +56,7 @@ import { logout } from "@/app/(auth)/actions";
 const nav = [
   { href: "/app", label: "Today", icon: Sun },
   { href: "/app/command", label: "Command center", icon: Radar },
+  { href: "/app/ask", label: "Ask coordinator", icon: Terminal },
   { href: "/app/projects", label: "Projects", icon: FolderOpen },
   { href: "/app/tasks", label: "All tasks", icon: ListTodo },
   { href: "/app/progress", label: "Progress", icon: ChartNoAxesCombined },
@@ -223,13 +227,16 @@ export default function WorkspaceApp({
               not how long you work.
             </p>
           </div>
-          <Link
-            href="/app/settings"
-            className={`nav-link ${section === "settings" ? "active" : ""}`}
-          >
-            <Settings2 size={17} />
-            <span>Settings</span>
-          </Link>
+          <div className="sidebar-settings-row">
+            <Link
+              href="/app/settings"
+              className={`nav-link ${section === "settings" ? "active" : ""}`}
+            >
+              <Settings2 size={17} />
+              <span>Settings</span>
+            </Link>
+            <ThemeToggle compact />
+          </div>
           <div className="profile">
             <div className="profile-avatar">
               {initials(account.name || account.email)}
@@ -292,6 +299,15 @@ export default function WorkspaceApp({
             <Today {...common} />
           ) : section === "command" ? (
             <CommandCenter data={data} open={setModal} />
+          ) : section === "ask" ? (
+            <>
+              <PageHeading
+                eyebrow="DIRECT LINE"
+                title="Ask your coordinator"
+                description="Give instructions to the coordinator agent on your machine. It can check machines, hand work to other agents, update your projects, and report back here."
+              />
+              <CommandBox />
+            </>
           ) : section === "projects" ? (
             <Projects {...common} projectId={projectId} />
           ) : section === "tasks" ? (
@@ -626,7 +642,7 @@ function Today({ data, open, start, save }: PageProps) {
             <div
               className="progress-ring"
               style={{
-                background: `conic-gradient(var(--green) ${percent}%, #edf0eb 0)`,
+                background: `conic-gradient(var(--green) ${percent}%, var(--ring-track) 0)`,
               }}
             >
               <div>
@@ -1642,6 +1658,18 @@ function Settings({
             </p>
           </div>
           <Target size={20} />
+        </div>
+      </section>
+      <section className="card settings-section">
+        <div className="section-heading">
+          <h3>Appearance</h3>
+        </div>
+        <div className="setting-row">
+          <div>
+            <h4>Theme</h4>
+            <p>Light, dark, or follow your device. Saved in this browser.</p>
+          </div>
+          <ThemeToggle />
         </div>
       </section>
       <AgentAccess />

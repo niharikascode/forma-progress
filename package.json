@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:dark": "node scripts/build-dark-css.mjs && prettier --write src/app/dark.css src/app/site-dark.css"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",

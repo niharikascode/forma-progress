@@ -7,6 +7,9 @@ import {
   type Db,
 } from "./database";
 import {
+  commandResultSchema,
+  commandTextSchema,
+  type AgentCommand,
   activitySchema,
   commandCenterSchema,
   syncSchema,
@@ -131,7 +134,84 @@ export async function readCommandCenter(
     snapshot: row ? JSON.parse(row.data) : null,
     updatedAt: row?.updatedAt ?? null,
     activity,
+    commands: await listCommands(db, userId),
   };
+}
+
+// ---- Commands: the user types an instruction in Forma; an agent picks it up.
+const COMMAND_COLUMNS = "id,text,status,result,agent,createdAt,updatedAt";
+export async function listCommands(db: Db, userId: string, limit = 30) {
+  return (await db.all(
+    `SELECT ${COMMAND_COLUMNS} FROM agent_commands WHERE userId=? ORDER BY createdAt DESC LIMIT ${Math.max(1, Math.min(200, limit))}`,
+    userId,
+  )) as AgentCommand[];
+}
+export async function createCommand(db: Db, userId: string, text: unknown) {
+  const clean = commandTextSchema.parse(text);
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  await db.run(
+    "INSERT INTO agent_commands(id,userId,text,status,createdAt,updatedAt) VALUES (?,?,?,'queued',?,?)",
+    id,
+    userId,
+    clean,
+    now,
+    now,
+  );
+  return id;
+}
+/** The user withdraws a command that no agent has started yet. */
+export async function cancelCommand(db: Db, userId: string, id: string) {
+  const r = await db.run(
+    "UPDATE agent_commands SET status='cancelled',updatedAt=? WHERE id=? AND userId=? AND status='queued'",
+    new Date().toISOString(),
+    id,
+    userId,
+  );
+  if (!r.rowsAffected)
+    throw new Error("Only waiting commands can be cancelled.");
+}
+/** An agent takes waiting commands (oldest first); each is handed out once. */
+export async function claimCommands(
+  db: Db,
+  userId: string,
+  agent: string,
+  limit = 1,
+) {
+  const queued = (await db.all(
+    `SELECT id FROM agent_commands WHERE userId=? AND status='queued' ORDER BY createdAt LIMIT ${Math.max(1, Math.min(10, limit))}`,
+    userId,
+  )) as { id: string }[];
+  const claimed: AgentCommand[] = [];
+  for (const { id } of queued) {
+    const r = await db.run(
+      "UPDATE agent_commands SET status='running',agent=?,updatedAt=? WHERE id=? AND status='queued'",
+      agent.slice(0, 80),
+      new Date().toISOString(),
+      id,
+    );
+    if (r.rowsAffected)
+      claimed.push(
+        (await db.get(
+          `SELECT ${COMMAND_COLUMNS} FROM agent_commands WHERE id=?`,
+          id,
+        )) as AgentCommand,
+      );
+  }
+  return claimed;
+}
+export async function reportCommand(db: Db, userId: string, input: unknown) {
+  const d = commandResultSchema.parse(input);
+  const r = await db.run(
+    "UPDATE agent_commands SET status=?,result=?,updatedAt=? WHERE id=? AND userId=? AND status IN ('running','queued')",
+    d.status,
+    d.result,
+    new Date().toISOString(),
+    d.id,
+    userId,
+  );
+  if (!r.rowsAffected)
+    throw new Error("Command not found or already finished.");
 }
 
 /**

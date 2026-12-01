@@ -50,7 +50,13 @@ Agents keep it current through `POST /api/agent` with `Authorization: Bearer for
 | `activity` | `{ kind, message, ref? }`                                                                                | Adds an entry to the activity feed (`done`, `blocked`, `decision`, `started`, `note`, …).                                                                                                                                                                                |
 | `action`   | any workspace action, e.g. `{ type: "status", data: { id, status } }`                                    | Does anything the app itself can do.                                                                                                                                                                                                                                     |
 
+**Ask coordinator** (`/app/ask`, also on the Command center) lets you type instructions for your agent. Commands are stored per user; an agent claims them with `{type: "claimCommands"}` and reports back with `{type: "commandResult", data: {id, status: "done"|"failed", result}}`, and the reply appears in Forma. Waiting commands can be cancelled.
+
 `GET /api/agent` returns the workspace and the latest Command center state. The endpoint reads no cookies, so a signed-in browser cannot be used for cross-site writes. Schemas are in `src/lib/command-center.ts`.
+
+## Dark mode
+
+Light, Dark or System (default), switchable from the sidebar or Settings → Appearance and saved per browser. A tiny script in `<head>` applies it before the first paint. `src/app/dark.css` and `src/app/site-dark.css` are generated from the light stylesheets by `npm run build:dark` (`scripts/build-dark-css.mjs` remaps every color in OKLCH, keeping hues); rerun it after changing colors in `globals.css` or `site.css`.
 
 ## Architecture
 

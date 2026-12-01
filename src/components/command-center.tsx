@@ -16,6 +16,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { Badge, Bar } from "./ui";
+import CommandBox from "./command-box";
 import type { ModalState } from "./dialogs";
 import type { Project, Task, Workspace } from "@/lib/types";
 import type {
@@ -132,6 +133,8 @@ export default function CommandCenter({
           {h.message}
         </div>
       ))}
+
+      <CommandBox compact />
 
       <div className="cc-metrics">
         <Metric

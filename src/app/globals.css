@@ -10,6 +10,7 @@
   --border: #e7e9e2;
   --sage: #edf2e9;
   --orange: #a87642;
+  --ring-track: #edf0eb;
 }
 * {
   box-sizing: border-box;
@@ -4303,4 +4304,159 @@ a .cc-node {
   .cc-board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ───────────── Sidebar: keep Settings reachable on short screens ───────────── */
+.sidebar {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sidebar-bottom {
+  padding-bottom: 6px;
+}
+.sidebar-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sidebar-settings-row .nav-link {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-height: 860px) {
+  .sidebar .philosophy {
+    display: none;
+  }
+}
+
+/* ───────────── Theme switch ───────────── */
+.theme-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+}
+.theme-toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.theme-toggle-compact button {
+  padding: 5px 6px;
+}
+.theme-toggle button:hover {
+  color: var(--text);
+}
+.theme-toggle button.active {
+  background: var(--sage);
+  color: var(--green);
+}
+
+/* ───────────── Ask your coordinator ───────────── */
+.command-form {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.command-form textarea {
+  flex: 1;
+  resize: vertical;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+  color: var(--text);
+  line-height: 1.45;
+}
+.command-form textarea:focus {
+  outline: 2px solid #c9d9c4;
+  border-color: #b9c7b0;
+}
+.command-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.command-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafbf8;
+}
+.command-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.command-head svg {
+  flex: none;
+  margin-top: 2px;
+  color: #9aa392;
+}
+.command-head strong {
+  flex: 1;
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.command-done .command-head svg {
+  color: #3f7a52;
+}
+.command-failed .command-head svg {
+  color: #a12727;
+}
+.command-running .command-head svg {
+  color: #c99a52;
+}
+.command-item > small {
+  display: block;
+  margin: 4px 0 0 23px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.command-result {
+  margin: 8px 0 0 23px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #eef0ea;
+  border-radius: 6px;
+  font:
+    12px/1.55 "DM Sans",
+    sans-serif;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 420px;
+  overflow: auto;
+}
+.command-box.compact .command-result {
+  max-height: 160px;
+}
+/* Settings, the theme switch and the profile stay pinned to the bottom of the
+   sidebar; the navigation scrolls underneath when the window is short. */
+.sidebar-bottom {
+  position: sticky;
+  bottom: 0;
+  background: var(--sidebar);
+  padding-top: 16px;
+  z-index: 1;
+}
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
 }

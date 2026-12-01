@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { execute, getDatabase, readWorkspace } from "@/lib/database";
 import {
+  claimCommands,
+  reportCommand,
   logActivity,
   readCommandCenter,
   saveCommandCenter,
@@ -71,13 +73,32 @@ export async function POST(request: NextRequest) {
       case "activity":
         await logActivity(db, who.userId, actor, body.data);
         return NextResponse.json({ ok: true });
+      case "claimCommands": {
+        const limit = Number(
+          (body.data as { limit?: unknown } | undefined)?.limit ?? 1,
+        );
+        return NextResponse.json({
+          ok: true,
+          commands: await claimCommands(
+            db,
+            who.userId,
+            actor,
+            Number.isFinite(limit) ? limit : 1,
+          ),
+        });
+      }
+      case "commandResult":
+        await reportCommand(db, who.userId, body.data);
+        return NextResponse.json({ ok: true });
       case "action": {
         // Any workspace action the app itself can perform (status, subtasks, outputs…).
         const workspace = await execute(db, body.data, who.userId);
         return NextResponse.json({ ok: true, tasks: workspace.tasks.length });
       }
       default:
-        return fail('type must be "sync", "snapshot", "activity" or "action".');
+        return fail(
+          'type must be "sync", "snapshot", "activity", "claimCommands", "commandResult" or "action".',
+        );
     }
   } catch (error) {
     return fail(

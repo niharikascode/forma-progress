@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { currentAccount } from "@/lib/auth";
 import "../site.css";
+import "../site-dark.css";
 
 export const dynamic = "force-dynamic";
 

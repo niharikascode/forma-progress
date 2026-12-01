@@ -28,7 +28,12 @@ export default function NotepadCanvas({
   return (
     <Excalidraw
       initialData={initialData}
-      theme="light"
+      theme={
+        typeof document !== "undefined" &&
+        document.documentElement.dataset.theme === "dark"
+          ? "dark"
+          : "light"
+      }
       onChange={(elements, appState, files) =>
         onChange(serializeAsJSON(elements, appState, files, "local"))
       }

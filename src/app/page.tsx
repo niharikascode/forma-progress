@@ -13,6 +13,7 @@ import { Brand } from "@/components/brand";
 import { ScreenTour } from "@/components/screen-tour";
 import { currentAccount } from "@/lib/auth";
 import "./site.css";
+import "./site-dark.css";
 
 export const dynamic = "force-dynamic";
 

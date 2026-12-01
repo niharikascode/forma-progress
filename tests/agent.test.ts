@@ -14,6 +14,11 @@ import {
   logActivity,
   readCommandCenter,
   revokeToken,
+  createCommand,
+  listCommands,
+  claimCommands,
+  reportCommand,
+  cancelCommand,
   saveCommandCenter,
   syncItems,
   userFromToken,
@@ -187,5 +192,48 @@ describe("command center", () => {
       saveCommandCenter(db, A, { machines: "nope" }),
     ).rejects.toThrow();
     await expect(logActivity(db, A, "x", { message: "" })).rejects.toThrow();
+  });
+});
+
+describe("commands", () => {
+  it("queues, hands each command to one agent, and records the result", async () => {
+    await createCommand(db, A, "  What is running?  ");
+    await createCommand(db, A, "Second");
+    expect((await listCommands(db, B)).length).toBe(0);
+    const first = await claimCommands(db, A, "bridge", 1);
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({
+      text: "What is running?",
+      status: "running",
+      agent: "bridge",
+    });
+    const second = await claimCommands(db, A, "other", 5);
+    expect(second.map((c) => c.text)).toEqual(["Second"]);
+    expect(await claimCommands(db, A, "bridge", 5)).toHaveLength(0);
+    await reportCommand(db, A, {
+      id: first[0].id,
+      status: "done",
+      result: "Nothing heavy.",
+    });
+    await expect(
+      reportCommand(db, A, {
+        id: first[0].id,
+        status: "done",
+        result: "again",
+      }),
+    ).rejects.toThrow(/already finished/);
+    await expect(
+      reportCommand(db, B, { id: second[0].id, status: "done" }),
+    ).rejects.toThrow();
+    const done = (await listCommands(db, A)).find((c) => c.id === first[0].id);
+    expect(done).toMatchObject({ status: "done", result: "Nothing heavy." });
+    expect((await readCommandCenter(db, A)).commands).toHaveLength(2);
+  });
+  it("lets the user cancel only waiting commands, and rejects empty ones", async () => {
+    const id = await createCommand(db, A, "Later");
+    await cancelCommand(db, A, id);
+    expect(await claimCommands(db, A, "bridge")).toHaveLength(0);
+    await expect(cancelCommand(db, A, id)).rejects.toThrow();
+    await expect(createCommand(db, A, "   ")).rejects.toThrow();
   });
 });
