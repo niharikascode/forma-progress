@@ -56,20 +56,35 @@ export async function openDatabase(
     url: url.replace(/^libsql:\/\//, "https://"),
     authToken: process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN,
   });
-  await client.executeMultiple(
-    readFileSync(path.join(process.cwd(), "db/001_initial.sql"), "utf8"),
-  );
+  for (const file of ["001_initial.sql", "002_agents.sql"])
+    await client.executeMultiple(
+      readFileSync(path.join(process.cwd(), "db", file), "utf8"),
+    );
   const db = queries(client);
+  const columnsOf = async (table: string) =>
+    ((await db.all(`PRAGMA table_info(${table})`)) as { name: string }[]).map(
+      (c) => c.name,
+    );
   // Databases created before manual task ordering lack tasks.position.
-  const columns = (await db.all("PRAGMA table_info(tasks)")) as {
-    name: string;
-  }[];
-  if (!columns.some((c) => c.name === "position")) {
+  const taskColumns = await columnsOf("tasks");
+  if (!taskColumns.includes("position")) {
     await db.run(
       "ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0",
     );
     await db.run("UPDATE tasks SET position=rowid");
   }
+  // extKey links a record to an outside source (e.g. an agent's knowledge graph)
+  // so repeated syncs update it instead of creating duplicates.
+  if (!taskColumns.includes("extKey"))
+    await db.run("ALTER TABLE tasks ADD COLUMN extKey TEXT");
+  if (!(await columnsOf("projects")).includes("extKey"))
+    await db.run("ALTER TABLE projects ADD COLUMN extKey TEXT");
+  await db.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS projects_user_extkey ON projects(userId, extKey) WHERE extKey IS NOT NULL",
+  );
+  await db.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_extkey ON tasks(projectId, extKey) WHERE extKey IS NOT NULL",
+  );
   await db.run(
     "INSERT OR IGNORE INTO users(id,name) VALUES (?,?)",
     LOCAL_USER,
@@ -167,30 +182,37 @@ export async function execute(
     const tx = queries(transaction);
     const before = await readWorkspace(tx, userId);
     await apply(tx, action, userId);
-    const after = await readWorkspace(tx, userId);
-    for (const task of after.tasks) {
-      const previous = before.tasks.find((t) => t.id === task.id);
-      const subtasks = after.subtasks.filter((s) => s.taskId === task.id);
-      if (
-        previous?.status !== task.status ||
-        JSON.stringify(before.subtasks.filter((s) => s.taskId === task.id)) !==
-          JSON.stringify(subtasks) ||
-        !after.taskHistory.some((h) => h.taskId === task.id)
-      ) {
-        await tx.run(
-          "INSERT INTO task_history(taskId,recordedAt,status,subtasks) VALUES (?,?,?,?)",
-          task.id,
-          new Date().toISOString(),
-          task.status,
-          JSON.stringify(subtasks),
-        );
-      }
-    }
+    await recordHistory(tx, before, await readWorkspace(tx, userId));
     const workspace = await readWorkspace(tx, userId);
     await transaction.commit();
     return workspace;
   } finally {
     transaction.close();
+  }
+}
+/** Adds a task_history row for every task whose status or checklist changed. */
+export async function recordHistory(
+  tx: Db,
+  before: Workspace,
+  after: Workspace,
+) {
+  for (const task of after.tasks) {
+    const previous = before.tasks.find((t) => t.id === task.id);
+    const subtasks = after.subtasks.filter((s) => s.taskId === task.id);
+    if (
+      previous?.status !== task.status ||
+      JSON.stringify(before.subtasks.filter((s) => s.taskId === task.id)) !==
+        JSON.stringify(subtasks) ||
+      !after.taskHistory.some((h) => h.taskId === task.id)
+    ) {
+      await tx.run(
+        "INSERT INTO task_history(taskId,recordedAt,status,subtasks) VALUES (?,?,?,?)",
+        task.id,
+        new Date().toISOString(),
+        task.status,
+        JSON.stringify(subtasks),
+      );
+    }
   }
 }
 async function apply(db: Db, action: Action, userId: string) {

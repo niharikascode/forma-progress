@@ -7,6 +7,8 @@ export type Project = {
   priority: string;
   targetDate: string | null;
   color: string;
+  /** Set when an agent sync owns this project (e.g. "kg:project:website"). */
+  extKey?: string | null;
 };
 export type Milestone = { id: string; projectId: string; title: string };
 export type TaskStatus =
@@ -30,6 +32,7 @@ export type Task = {
   artifact: string;
   completedAt: string | null;
   position: number;
+  extKey?: string | null;
 };
 export type Output = {
   id: string;

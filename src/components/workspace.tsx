@@ -24,6 +24,7 @@ import {
   NotebookPen,
   Pencil,
   Plus,
+  Radar,
   Search,
   Settings2,
   LogOut,
@@ -37,6 +38,8 @@ import {
 import { Badge, Bar, Status } from "./ui";
 import WorkspaceDialog, { type ModalState } from "./dialogs";
 import { ChecklistProgress } from "./subtasks";
+import CommandCenter from "./command-center";
+import AgentAccess from "./agent-access";
 import {
   dateKey,
   progress,
@@ -49,6 +52,7 @@ import type { Action } from "@/lib/validation";
 import { logout } from "@/app/(auth)/actions";
 const nav = [
   { href: "/app", label: "Today", icon: Sun },
+  { href: "/app/command", label: "Command center", icon: Radar },
   { href: "/app/projects", label: "Projects", icon: FolderOpen },
   { href: "/app/tasks", label: "All tasks", icon: ListTodo },
   { href: "/app/progress", label: "Progress", icon: ChartNoAxesCombined },
@@ -286,6 +290,8 @@ export default function WorkspaceApp({
         <main>
           {section === "today" ? (
             <Today {...common} />
+          ) : section === "command" ? (
+            <CommandCenter data={data} open={setModal} />
           ) : section === "projects" ? (
             <Projects {...common} projectId={projectId} />
           ) : section === "tasks" ? (
@@ -1638,6 +1644,7 @@ function Settings({
           <Target size={20} />
         </div>
       </section>
+      <AgentAccess />
       <section className="card settings-section">
         <h3>Make it yours</h3>
         <div className="setting-row">

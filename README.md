@@ -37,6 +37,21 @@ The seed includes **Build My Progress App** → **MVP** → **Implement project 
 
 You can also create the project and milestone yourself: Projects → New project → open the project → Add milestone → New task. Use Edit daily plan to select the tasks you want to work on together.
 
+## Command center and agent access
+
+**Command center** (`/app/command`) is a live overview for people who run work across several machines and AI agents: machine health (GPU memory, disk, running services), a work map of how people, projects and machines connect (colored by how recently each project changed), a focus board of open tasks, an agent activity feed, and a project pulse table. It refreshes every minute.
+
+Agents keep it current through `POST /api/agent` with `Authorization: Bearer forma_…`. Create and revoke tokens in **Settings → Agent access**; only a SHA-256 hash is stored and a token is shown once. An optional `X-Forma-Agent` header names the agent in the activity feed. Request types:
+
+| `type`     | `data`                                                                                                   | Effect                                                                                                                                                                                                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sync`     | `{ projects: [{extKey, name, …}], tasks: [{extKey, projectExtKey, title, status, …}], archiveMissing? }` | Upserts by `extKey`, so re-sending is safe. A task's status is set when it is created and afterwards only moved to Done by the agent, so changes made in Forma are never overwritten. With `archiveMissing`, synced projects that disappear are archived, never deleted. |
+| `snapshot` | `{ generatedAt, machines, nodes, edges, agents, highlights }`                                            | Replaces the Command center picture (max 2 MB).                                                                                                                                                                                                                          |
+| `activity` | `{ kind, message, ref? }`                                                                                | Adds an entry to the activity feed (`done`, `blocked`, `decision`, `started`, `note`, …).                                                                                                                                                                                |
+| `action`   | any workspace action, e.g. `{ type: "status", data: { id, status } }`                                    | Does anything the app itself can do.                                                                                                                                                                                                                                     |
+
+`GET /api/agent` returns the workspace and the latest Command center state. The endpoint reads no cookies, so a signed-in browser cannot be used for cross-site writes. Schemas are in `src/lib/command-center.ts`.
+
 ## Architecture
 
 A modular monolith is appropriate for one person and one deployable service:
@@ -47,6 +62,8 @@ A modular monolith is appropriate for one person and one deployable service:
 - `src/lib/database.ts`: normalized persistence and transactional domain operations.
 - `src/app/api/workspace/route.ts`: server-only reads and validated mutations, consistent error responses and same-origin write checks.
 - `db/001_initial.sql`: idempotent initial schema migration with foreign keys, checks, unique constraints and indexes.
+- `db/002_agents.sql`: agent tokens, activity feed and Command center snapshot (additive; `extKey` columns are added in code).
+- `src/lib/agent.ts`, `src/app/api/agent`: token auth, sync, snapshot and activity for agents.
 - `scripts/database.ts`: migration and seed commands.
 - `src/proxy.ts`: production access gate.
 
@@ -66,7 +83,7 @@ Forma has a public landing page at `/`, plus `/signup` and `/login`. Each accoun
 - Sessions use a random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production). Only a SHA-256 hash of the token is stored, in the `sessions` table. Sessions last 30 days, and logging out deletes them.
 - `src/proxy.ts` does an optimistic cookie check and redirects old root-level links (`/projects`, …) to `/app/...`. The real session check happens on the server in the page and API route.
 - New accounts start with example projects, which can be cleared in Settings → **Start fresh**.
-- **Migrating the original single-user workspace:** while `APP_PASSWORD` is set and the original data has no owner yet, the sign-up page shows *"Moving over the original workspace?"*. Enter the old `APP_PASSWORD` there and the new account takes over the existing data. This works once. Remove `APP_PASSWORD` afterwards.
+- **Migrating the original single-user workspace:** while `APP_PASSWORD` is set and the original data has no owner yet, the sign-up page shows _"Moving over the original workspace?"_. Enter the old `APP_PASSWORD` there and the new account takes over the existing data. This works once. Remove `APP_PASSWORD` afterwards.
 
 There is no password reset or email verification yet. Add rate limiting at the edge (for example, a Vercel Firewall rate-limit rule on `/login` and `/signup`) before promoting the site widely.
 

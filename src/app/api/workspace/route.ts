@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDatabase, readWorkspace, execute } from "@/lib/database";
 import { ZodError } from "zod";
 import { currentAccount } from "@/lib/auth";
+import { sameOrigin } from "@/lib/same-origin";
 const unauthorized = () =>
   NextResponse.json({ error: "Please log in again." }, { status: 401 });
 export const dynamic = "force-dynamic";
@@ -13,12 +14,7 @@ export async function GET() {
   );
 }
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (
-    origin &&
-    new URL(origin).host !== request.headers.get("host") &&
-    new URL(origin).host !== request.headers.get("x-forwarded-host")
-  )
+  if (!sameOrigin(request))
     return NextResponse.json(
       { error: "Cross-origin writes are not allowed." },
       { status: 403 },
