@@ -39,3 +39,11 @@ Deployment `dpl_6fiEx4w5cWTg7yjJejHx4PMGzLNw` is READY with `forma-progress.verc
 - The original single-user workspace was claimed through the sign-up page (verified: the claim option no longer appears).
 - `APP_PASSWORD`, `APP_USERNAME` and `LOCAL_MODE` are no longer used for access, and `APP_PASSWORD` can't claim anything again. They can be deleted in the Vercel dashboard.
 - Vercel Authentication still protects preview URLs only (`all_except_custom_domains`).
+
+## Command center and agent access — 2026-12-02
+
+- Source: GitHub `niharikascode/forma-progress`, merge commit `9b5a1d7` (PR #1, `feat/command-center`).
+- Production deployment `dpl_6SkDrJBMkRiECgyc4nuVVjCsAsEM` is READY, with `forma-progress.vercel.app` assigned. Deployed with `npx vercel deploy --prod` (vercel CLI 68.2.0).
+- Ships the Command center (`/app/command`), per-account agent tokens (`/api/tokens`) and the token-authenticated agent API (`/api/agent`), plus additive schema `db/002_agents.sql`.
+- Checks after deploy: `/` returns 200; `/api/agent` (GET and POST) without a token returns 401; `/app/command` redirects (307) to `/login` when signed out. Authenticated live UI was not exercised.
+- Existing production environment variables and database data were preserved; `.data/` and `.env*` were excluded by `.vercelignore`.
