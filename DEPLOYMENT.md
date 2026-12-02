@@ -47,3 +47,11 @@ Deployment `dpl_6fiEx4w5cWTg7yjJejHx4PMGzLNw` is READY with `forma-progress.verc
 - Ships the Command center (`/app/command`), per-account agent tokens (`/api/tokens`) and the token-authenticated agent API (`/api/agent`), plus additive schema `db/002_agents.sql`.
 - Checks after deploy: `/` returns 200; `/api/agent` (GET and POST) without a token returns 401; `/app/command` redirects (307) to `/login` when signed out. Authenticated live UI was not exercised.
 - Existing production environment variables and database data were preserved; `.data/` and `.env*` were excluded by `.vercelignore`.
+
+## Dark mode, Ask coordinator and characters — 2026-12-02
+
+- Source: GitHub `niharikascode/forma-progress`, merge commit `557bf2f` (PR #2, `feat/dark-mode`, head `f1ffb06`).
+- Production deployment `dpl_E57zygyagPvdqLTBxCRxNk4qDi1W` is READY, with `forma-progress.vercel.app` assigned. Deployed with `npx vercel deploy --prod` (vercel CLI 68.2.0).
+- Ships dark mode with a theme toggle, pinned settings, the Ask coordinator command box (`/app/ask`, `/api/commands`) and anime character illustrations in `public/characters/` (processed Pixabay images; credits in README).
+- Checks after deploy: `/` returns 200; `/api/agent` without a token returns 401; `/api/commands` without a session returns 401; `/app/ask` redirects (307) to `/login` when signed out; `/characters/coordinator.webp` returns 200 `image/webp`. Authenticated live UI was not exercised.
+- Existing production environment variables and database data were preserved; `.data/` and `.env*` were excluded by `.vercelignore`.
