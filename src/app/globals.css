@@ -4460,3 +4460,143 @@ a .cc-node {
 .theme-switching *::after {
   transition: none !important;
 }
+
+/* ───────────── Anime characters ───────────── */
+.anime-avatar {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 0 0 1px #f2d7e3,
+    0 3px 8px -3px #b7869c66;
+  background: #f6eef2;
+}
+.anime-banner {
+  position: relative;
+  height: 150px;
+  margin: -4px 0 22px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid #f0dde6;
+  box-shadow: 0 14px 30px -24px #b7869c;
+}
+.anime-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  display: block;
+}
+.anime-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    #fffafccc 0%,
+    #fffafc33 38%,
+    #fffafc00 60%
+  );
+  pointer-events: none;
+}
+.anime-banner-caption {
+  position: absolute;
+  left: 20px;
+  bottom: 16px;
+  z-index: 1;
+  font:
+    700 12px "Manrope",
+    sans-serif;
+  letter-spacing: 0.3px;
+  color: #9a4f6f;
+  background: #fff1f6;
+  border: 1px solid #f3d3e1;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+.section-heading h3 .anime-avatar {
+  margin-right: 2px;
+}
+.ask-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.ask-character {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  border-color: #f0dde6;
+}
+.ask-character img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+}
+.speech {
+  position: relative;
+  margin: -26px 14px 16px;
+  padding: 12px 14px;
+  background: #fff7fa;
+  border: 1px solid #f3d3e1;
+  border-radius: 14px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.speech::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 28px;
+  width: 12px;
+  height: 12px;
+  background: #fff7fa;
+  border-left: 1px solid #f3d3e1;
+  border-top: 1px solid #f3d3e1;
+  transform: rotate(45deg);
+}
+.speech strong {
+  display: block;
+  color: #9a4f6f;
+  margin-bottom: 3px;
+}
+.speech p {
+  color: var(--muted);
+}
+.command-reply {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0 0 23px;
+}
+.command-reply .command-result {
+  margin: 0;
+  flex: 1;
+  border-radius: 4px 12px 12px 12px;
+  border-color: #f3d3e1;
+  background: #fffafc;
+}
+.cc-feed li > .anime-avatar {
+  margin-top: 1px;
+}
+.settings-avatars {
+  display: flex;
+}
+.settings-avatars .anime-avatar + .anime-avatar {
+  margin-left: -8px;
+}
+@media (max-width: 900px) {
+  .ask-layout {
+    grid-template-columns: 1fr;
+  }
+  .ask-character {
+    display: none;
+  }
+  .anime-banner {
+    height: 110px;
+  }
+}

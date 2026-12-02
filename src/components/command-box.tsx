@@ -6,11 +6,11 @@ import {
   CircleX,
   Loader2,
   Send,
-  Terminal,
   X,
 } from "lucide-react";
 import type { AgentCommand } from "@/lib/command-center";
 import { ago } from "./command-center";
+import { Avatar, CHARACTERS } from "./characters";
 
 const ACTIVE = new Set(["queued", "running"]);
 const STATUS_LABEL: Record<AgentCommand["status"], string> = {
@@ -85,7 +85,8 @@ export default function CommandBox({
     >
       <div className="section-heading">
         <h3>
-          <Terminal size={15} /> Ask your coordinator
+          <Avatar character={CHARACTERS.coordinator} size={26} /> Ask{" "}
+          {CHARACTERS.coordinator.name}, your coordinator
         </h3>
         <span>Runs on your machine · replies show here</span>
       </div>
@@ -142,7 +143,12 @@ export default function CommandBox({
                 {STATUS_LABEL[c.status]} · sent {ago(c.createdAt)}
                 {c.status !== "queued" && c.agent && <> · {c.agent}</>}
               </small>
-              {c.result && <pre className="command-result">{c.result}</pre>}
+              {c.result && (
+                <div className="command-reply">
+                  <Avatar character={CHARACTERS.coordinator} size={24} />
+                  <pre className="command-result">{c.result}</pre>
+                </div>
+              )}
             </li>
           ))}
         </ol>

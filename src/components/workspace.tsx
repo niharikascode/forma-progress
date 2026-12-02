@@ -43,6 +43,7 @@ import CommandCenter from "./command-center";
 import AgentAccess from "./agent-access";
 import CommandBox from "./command-box";
 import ThemeToggle from "./theme-toggle";
+import { AnimeBanner, Avatar, CHARACTERS } from "./characters";
 import {
   dateKey,
   progress,
@@ -306,7 +307,24 @@ export default function WorkspaceApp({
                 title="Ask your coordinator"
                 description="Give instructions to the coordinator agent on your machine. It can check machines, hand work to other agents, update your projects, and report back here."
               />
-              <CommandBox />
+              <div className="ask-layout">
+                <aside className="card ask-character">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/characters/coordinator-portrait.webp"
+                    alt={`${CHARACTERS.coordinator.name}, ${CHARACTERS.coordinator.role}`}
+                  />
+                  <div className="speech">
+                    <strong>Hi, I’m {CHARACTERS.coordinator.name}!</strong>
+                    <p>
+                      Tell me what you need. I’ll handle it on your machines,
+                      ask {CHARACTERS.web.name} for anything in the browser, and
+                      reply right here.
+                    </p>
+                  </div>
+                </aside>
+                <CommandBox />
+              </div>
             </>
           ) : section === "projects" ? (
             <Projects {...common} projectId={projectId} />
@@ -463,6 +481,10 @@ function Today({ data, open, start, save }: PageProps) {
   const checklist = subtaskProgress(dailySubtasks, plannedIds);
   return (
     <>
+      <AnimeBanner
+        src="/characters/today-banner.webp"
+        caption="✿ one small step at a time"
+      />
       <PageHeading
         eyebrow={selectedDay
           .toLocaleDateString("en-US", {
@@ -1670,6 +1692,22 @@ function Settings({
             <p>Light, dark, or follow your device. Saved in this browser.</p>
           </div>
           <ThemeToggle />
+        </div>
+        <div className="setting-row">
+          <div>
+            <h4>Characters</h4>
+            <p>
+              Anime illustrations of {CHARACTERS.coordinator.name},{" "}
+              {CHARACTERS.web.name}, {CHARACTERS.snow.name} and{" "}
+              {CHARACTERS.rain.name} come from Pixabay under the Pixabay Content
+              License.
+            </p>
+          </div>
+          <div className="settings-avatars">
+            {Object.values(CHARACTERS).map((c) => (
+              <Avatar key={c.name} character={c} size={36} />
+            ))}
+          </div>
         </div>
       </section>
       <AgentAccess />

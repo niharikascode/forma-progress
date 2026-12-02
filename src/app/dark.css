@@ -1270,6 +1270,52 @@
 :root[data-theme="dark"] .sidebar-bottom {
   background: var(--sidebar);
 }
+:root[data-theme="dark"] .anime-avatar {
+  border: 2px solid #141414;
+  box-shadow:
+    0 0 0 1px #35292e,
+    0 3px 8px -3px #93627966;
+  background: #211e20;
+}
+:root[data-theme="dark"] .anime-banner {
+  border: 1px solid #2f282b;
+  box-shadow: 0 14px 30px -24px #936279;
+}
+:root[data-theme="dark"] .anime-banner::after {
+  background: linear-gradient(
+    90deg,
+    #181617cc 0%,
+    #18161733 38%,
+    #18161700 60%
+  );
+}
+:root[data-theme="dark"] .anime-banner-caption {
+  color: #d07c9f;
+  background: #1f1a1c;
+  border: 1px solid #382b31;
+}
+:root[data-theme="dark"] .ask-character {
+  border-color: #2f282b;
+}
+:root[data-theme="dark"] .speech {
+  background: #1a1718;
+  border: 1px solid #382b31;
+}
+:root[data-theme="dark"] .speech::before {
+  background: #1a1718;
+  border-left: 1px solid #382b31;
+  border-top: 1px solid #382b31;
+}
+:root[data-theme="dark"] .speech strong {
+  color: #d07c9f;
+}
+:root[data-theme="dark"] .speech p {
+  color: var(--muted);
+}
+:root[data-theme="dark"] .command-reply .command-result {
+  border-color: #382b31;
+  background: #181617;
+}
 
 :root[data-theme="dark"] {
   color-scheme: dark;

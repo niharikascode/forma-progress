@@ -139,6 +139,10 @@
 :root[data-theme="dark"] .tour-copy p {
   color: #9ca698;
 }
+:root[data-theme="dark"] .auth-art {
+  border: 1px solid #2f282b;
+  box-shadow: 0 30px 60px -36px #d07c9f80;
+}
 
 :root[data-theme="dark"] {
   color-scheme: dark;
