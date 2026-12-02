@@ -148,10 +148,26 @@ export type Activity = {
   ref: string;
   message: string;
 };
+export const commandTextSchema = z.string().trim().min(1).max(4000);
+export const commandResultSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(["running", "done", "failed"]),
+  result: z.string().max(50_000).default(""),
+});
+export type AgentCommand = {
+  id: string;
+  text: string;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  result: string;
+  agent: string;
+  createdAt: string;
+  updatedAt: string;
+};
 export type CommandCenterState = {
   snapshot: CommandCenter | null;
   updatedAt: string | null;
   activity: Activity[];
+  commands: AgentCommand[];
 };
 export type ApiToken = {
   id: string;

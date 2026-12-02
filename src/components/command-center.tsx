@@ -16,6 +16,8 @@ import {
   Workflow,
 } from "lucide-react";
 import { Badge, Bar } from "./ui";
+import CommandBox from "./command-box";
+import { AnimeBanner, Avatar, characterFor } from "./characters";
 import type { ModalState } from "./dialogs";
 import type { Project, Task, Workspace } from "@/lib/types";
 import type {
@@ -99,6 +101,10 @@ export default function CommandCenter({
 
   return (
     <div className="cc">
+      <AnimeBanner
+        src="/characters/command-banner.webp"
+        caption="✦ everything you’re working on, at a glance"
+      />
       <div className="page-heading">
         <div>
           <div className="page-eyebrow">EVERYTHING, AT A GLANCE</div>
@@ -132,6 +138,8 @@ export default function CommandCenter({
           {h.message}
         </div>
       ))}
+
+      <CommandBox compact />
 
       <div className="cc-metrics">
         <Metric
@@ -204,6 +212,7 @@ export default function CommandCenter({
             <ol className="cc-feed">
               {state.activity.map((a) => (
                 <li key={a.id}>
+                  <Avatar character={characterFor(a.actor)} size={28} />
                   <span className={`cc-kind cc-kind-${a.kind}`}>{a.kind}</span>
                   <div>
                     <p>{a.message}</p>
